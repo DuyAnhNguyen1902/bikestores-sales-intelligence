@@ -1,0 +1,24 @@
+// Create these as CALCULATED COLUMNS, not measures.
+// Table: mart vw_dim_date_powerbi
+
+Year =
+YEAR('mart vw_dim_date_powerbi'[full_date])
+
+Month Start =
+DATE(
+    YEAR('mart vw_dim_date_powerbi'[full_date]),
+    MONTH('mart vw_dim_date_powerbi'[full_date]),
+    1
+)
+
+Month Year Label =
+FORMAT('mart vw_dim_date_powerbi'[Month Start], "MMM")
+    & UNICHAR(10)
+    & FORMAT('mart vw_dim_date_powerbi'[Month Start], "yy")
+
+Month Sort =
+YEAR('mart vw_dim_date_powerbi'[Month Start]) * 100
+    + MONTH('mart vw_dim_date_powerbi'[Month Start])
+
+// Select Month Year Label > Column tools > Sort by column > Month Sort.
+// Use Month Year Label on the line-chart X-axis.

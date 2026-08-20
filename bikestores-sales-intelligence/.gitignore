@@ -1,0 +1,17 @@
+.env
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+build/
+dist/
+.ipynb_checkpoints/
+.matplotlib/
+*.log
+*.tmp
+*.bak
+*.pbix~
+*.zip
+.DS_Store

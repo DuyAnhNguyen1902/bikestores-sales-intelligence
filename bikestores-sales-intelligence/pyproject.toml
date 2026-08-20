@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bikestores-sales-intelligence"
+version = "1.1.0"
+description = "Advanced analytics module for the BikeStores SQL Server warehouse"
+readme = "python/README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "matplotlib>=3.8,<4",
+    "numpy>=1.26,<3",
+    "pandas>=2.1,<3",
+    "scikit-learn>=1.4,<2",
+]
+
+[project.optional-dependencies]
+sqlserver = ["pyodbc>=5.1,<6", "SQLAlchemy>=2.0,<3"]
+
+[project.scripts]
+bikestores-forecast = "bikestores_analytics.cli:main"
+
+[tool.setuptools]
+package-dir = {"" = "python/src"}
+
+[tool.setuptools.packages.find]
+where = ["python/src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]

@@ -1,0 +1,388 @@
+// BikeStores Sales Intelligence - production measure pack v1.0
+// Final scope: Executive Overview, Product & Category, Store & Staff, hidden QA.
+// Create every measure in a dedicated _Measures table.
+
+// 01 - SALES CORE
+
+Gross Revenue =
+CALCULATE(SUM('dw fact_sales'[gross_amount]), 'dw fact_sales'[is_completed] = TRUE())
+
+Discount Amount =
+CALCULATE(SUM('dw fact_sales'[discount_amount]), 'dw fact_sales'[is_completed] = TRUE())
+
+Net Revenue =
+CALCULATE(SUM('dw fact_sales'[net_amount]), 'dw fact_sales'[is_completed] = TRUE())
+
+Total Orders =
+DISTINCTCOUNT('dw fact_sales'[order_id])
+
+Completed Orders =
+CALCULATE(DISTINCTCOUNT('dw fact_sales'[order_id]), 'dw fact_sales'[is_completed] = TRUE())
+
+Units Sold =
+CALCULATE(SUM('dw fact_sales'[quantity]), 'dw fact_sales'[is_completed] = TRUE())
+
+Unique Customers =
+CALCULATE(DISTINCTCOUNT('dw fact_sales'[customer_key]), 'dw fact_sales'[is_completed] = TRUE())
+
+Average Order Value =
+DIVIDE([Net Revenue], [Completed Orders])
+
+Average Selling Price =
+DIVIDE([Net Revenue], [Units Sold])
+
+Effective Discount Rate =
+DIVIDE([Discount Amount], [Gross Revenue])
+
+Completion Rate =
+DIVIDE([Completed Orders], [Total Orders])
+
+Revenue Contribution % =
+DIVIDE(
+    [Net Revenue],
+    CALCULATE([Net Revenue], ALLSELECTED())
+)
+
+// 02 - SHIPPING
+
+Shipped Orders =
+CALCULATE(
+    DISTINCTCOUNT('dw fact_sales'[order_id]),
+    'dw fact_sales'[is_completed] = TRUE(),
+    'dw fact_sales'[shipped_date_key] <> 0
+)
+
+On-time Shipped Orders =
+CALCULATE(
+    DISTINCTCOUNT('dw fact_sales'[order_id]),
+    'dw fact_sales'[is_completed] = TRUE(),
+    'dw fact_sales'[is_shipped_on_time] = TRUE()
+)
+
+On-time Shipping Rate =
+DIVIDE([On-time Shipped Orders], [Shipped Orders])
+
+// 03 - TIME INTELLIGENCE AND QA
+
+Previous Month Revenue =
+CALCULATE([Net Revenue], DATEADD('mart vw_dim_date_powerbi'[full_date], -1, MONTH))
+
+MoM Revenue Growth =
+VAR CurrentValue = [Net Revenue]
+VAR PreviousValue = [Previous Month Revenue]
+RETURN
+    IF(
+        ISBLANK(CurrentValue) || ISBLANK(PreviousValue),
+        BLANK(),
+        DIVIDE(CurrentValue - PreviousValue, PreviousValue)
+    )
+
+Previous Year Revenue =
+CALCULATE([Net Revenue], DATEADD('mart vw_dim_date_powerbi'[full_date], -1, YEAR))
+
+YoY Revenue Growth =
+VAR CurrentValue = [Net Revenue]
+VAR PreviousValue = [Previous Year Revenue]
+RETURN
+    IF(
+        ISBLANK(CurrentValue) || ISBLANK(PreviousValue),
+        BLANK(),
+        DIVIDE(CurrentValue - PreviousValue, PreviousValue)
+    )
+
+Revenue YTD =
+TOTALYTD([Net Revenue], 'mart vw_dim_date_powerbi'[full_date])
+
+Latest Visible Sales Date =
+VAR LatestVisibleDateKey =
+    CALCULATE(
+        MAX('dw fact_sales'[order_date_key]),
+        'dw fact_sales'[is_completed] = TRUE()
+    )
+RETURN
+    IF(
+        ISBLANK(LatestVisibleDateKey),
+        BLANK(),
+        DATE(
+            INT(LatestVisibleDateKey / 10000),
+            INT(MOD(LatestVisibleDateKey, 10000) / 100),
+            MOD(LatestVisibleDateKey, 100)
+        )
+    )
+
+Revenue Card Current Month =
+VAR AnchorDate = [Latest Visible Sales Date]
+VAR MonthStart = DATE(YEAR(AnchorDate), MONTH(AnchorDate), 1)
+VAR MonthEnd = EOMONTH(AnchorDate, 0)
+RETURN
+    IF(
+        ISBLANK(AnchorDate),
+        BLANK(),
+        CALCULATE(
+            [Net Revenue],
+            REMOVEFILTERS('mart vw_dim_date_powerbi'),
+            DATESBETWEEN('mart vw_dim_date_powerbi'[full_date], MonthStart, MonthEnd)
+        )
+    )
+
+Revenue Card Previous Month =
+VAR AnchorDate = [Latest Visible Sales Date]
+VAR MonthStart = EOMONTH(AnchorDate, -2) + 1
+VAR MonthEnd = EOMONTH(AnchorDate, -1)
+RETURN
+    IF(
+        ISBLANK(AnchorDate),
+        BLANK(),
+        CALCULATE(
+            [Net Revenue],
+            REMOVEFILTERS('mart vw_dim_date_powerbi'),
+            DATESBETWEEN('mart vw_dim_date_powerbi'[full_date], MonthStart, MonthEnd)
+        )
+    )
+
+MoM Revenue Growth Card =
+VAR CurrentValue = [Revenue Card Current Month]
+VAR PreviousValue = [Revenue Card Previous Month]
+RETURN
+    IF(
+        ISBLANK(CurrentValue) || ISBLANK(PreviousValue),
+        BLANK(),
+        DIVIDE(CurrentValue - PreviousValue, PreviousValue)
+    )
+
+Latest Month MoM Growth Label =
+VAR Growth = [MoM Revenue Growth Card]
+RETURN
+    IF(ISBLANK(Growth), BLANK(), FORMAT(Growth, "+0.00%;-0.00%;0.00%"))
+
+MoM Revenue Growth Card Color =
+VAR Growth = [MoM Revenue Growth Card]
+RETURN
+    SWITCH(
+        TRUE(),
+        ISBLANK(Growth), "#94A3B8",
+        Growth > 0, "#22C55E",
+        Growth < 0, "#EF4444",
+        "#94A3B8"
+    )
+
+// 04 - PRODUCT AND CATEGORY PAGE
+
+Units Card Current Month =
+VAR AnchorDate = [Latest Visible Sales Date]
+VAR MonthStart = DATE(YEAR(AnchorDate), MONTH(AnchorDate), 1)
+VAR MonthEnd = EOMONTH(AnchorDate, 0)
+RETURN
+    IF(
+        ISBLANK(AnchorDate),
+        BLANK(),
+        CALCULATE(
+            [Units Sold],
+            REMOVEFILTERS('mart vw_dim_date_powerbi'),
+            DATESBETWEEN('mart vw_dim_date_powerbi'[full_date], MonthStart, MonthEnd)
+        )
+    )
+
+Units Card Previous Month =
+VAR AnchorDate = [Latest Visible Sales Date]
+VAR MonthStart = EOMONTH(AnchorDate, -2) + 1
+VAR MonthEnd = EOMONTH(AnchorDate, -1)
+RETURN
+    IF(
+        ISBLANK(AnchorDate),
+        BLANK(),
+        CALCULATE(
+            [Units Sold],
+            REMOVEFILTERS('mart vw_dim_date_powerbi'),
+            DATESBETWEEN('mart vw_dim_date_powerbi'[full_date], MonthStart, MonthEnd)
+        )
+    )
+
+MoM Units Growth Card =
+VAR CurrentValue = [Units Card Current Month]
+VAR PreviousValue = [Units Card Previous Month]
+RETURN
+    IF(
+        ISBLANK(CurrentValue) || ISBLANK(PreviousValue),
+        BLANK(),
+        DIVIDE(CurrentValue - PreviousValue, PreviousValue)
+    )
+
+Latest Month Units Growth Label =
+VAR Growth = [MoM Units Growth Card]
+RETURN
+    IF(ISBLANK(Growth), BLANK(), FORMAT(Growth, "+0.00%;-0.00%;0.00%"))
+
+MoM Units Growth Card Color =
+VAR Growth = [MoM Units Growth Card]
+RETURN
+    SWITCH(
+        TRUE(),
+        ISBLANK(Growth), "#94A3B8",
+        Growth > 0, "#22C55E",
+        Growth < 0, "#EF4444",
+        "#94A3B8"
+    )
+
+ASP Card Current Month =
+DIVIDE([Revenue Card Current Month], [Units Card Current Month])
+
+ASP Card Previous Month =
+DIVIDE([Revenue Card Previous Month], [Units Card Previous Month])
+
+MoM ASP Growth Card =
+VAR CurrentValue = [ASP Card Current Month]
+VAR PreviousValue = [ASP Card Previous Month]
+RETURN
+    IF(
+        ISBLANK(CurrentValue) || ISBLANK(PreviousValue),
+        BLANK(),
+        DIVIDE(CurrentValue - PreviousValue, PreviousValue)
+    )
+
+Latest Month ASP Growth Label =
+VAR Growth = [MoM ASP Growth Card]
+RETURN
+    IF(ISBLANK(Growth), BLANK(), FORMAT(Growth, "+0.00%;-0.00%;0.00%"))
+
+MoM ASP Growth Card Color =
+VAR Growth = [MoM ASP Growth Card]
+RETURN
+    SWITCH(
+        TRUE(),
+        ISBLANK(Growth), "#94A3B8",
+        Growth > 0, "#22C55E",
+        Growth < 0, "#EF4444",
+        "#94A3B8"
+    )
+
+Discount Rate Card Current Month =
+VAR AnchorDate = [Latest Visible Sales Date]
+VAR MonthStart = DATE(YEAR(AnchorDate), MONTH(AnchorDate), 1)
+VAR MonthEnd = EOMONTH(AnchorDate, 0)
+RETURN
+    IF(
+        ISBLANK(AnchorDate),
+        BLANK(),
+        CALCULATE(
+            [Effective Discount Rate],
+            REMOVEFILTERS('mart vw_dim_date_powerbi'),
+            DATESBETWEEN('mart vw_dim_date_powerbi'[full_date], MonthStart, MonthEnd)
+        )
+    )
+
+Discount Rate Card Previous Month =
+VAR AnchorDate = [Latest Visible Sales Date]
+VAR MonthStart = EOMONTH(AnchorDate, -2) + 1
+VAR MonthEnd = EOMONTH(AnchorDate, -1)
+RETURN
+    IF(
+        ISBLANK(AnchorDate),
+        BLANK(),
+        CALCULATE(
+            [Effective Discount Rate],
+            REMOVEFILTERS('mart vw_dim_date_powerbi'),
+            DATESBETWEEN('mart vw_dim_date_powerbi'[full_date], MonthStart, MonthEnd)
+        )
+    )
+
+MoM Discount Rate Change Card =
+VAR CurrentValue = [Discount Rate Card Current Month]
+VAR PreviousValue = [Discount Rate Card Previous Month]
+RETURN
+    IF(
+        ISBLANK(CurrentValue) || ISBLANK(PreviousValue),
+        BLANK(),
+        CurrentValue - PreviousValue
+    )
+
+Latest Month Discount Change Label =
+VAR ChangeValue = [MoM Discount Rate Change Card]
+RETURN
+    IF(ISBLANK(ChangeValue), BLANK(), FORMAT(ChangeValue, "+0.00%;-0.00%;0.00%"))
+
+Discount Change Card Color =
+VAR ChangeValue = [MoM Discount Rate Change Card]
+RETURN
+    SWITCH(
+        TRUE(),
+        ISBLANK(ChangeValue), "#94A3B8",
+        ChangeValue < 0, "#22C55E",
+        ChangeValue > 0, "#F59E0B",
+        "#94A3B8"
+    )
+
+// 05 - STORE AND STAFF PAGE
+
+Active Staff =
+COUNTROWS(
+    FILTER(
+        VALUES('dw dim_staff'[staff_key]),
+        CALCULATE([Completed Orders]) > 0
+    )
+)
+
+Orders per Active Staff =
+DIVIDE([Completed Orders], [Active Staff])
+
+Revenue per Active Staff =
+DIVIDE([Net Revenue], [Active Staff])
+
+Top Staff Revenue =
+VAR StaffPerformance =
+    ADDCOLUMNS(
+        ALLSELECTED('dw dim_staff'[staff_key], 'dw dim_staff'[full_name]),
+        "@Revenue", [Net Revenue]
+    )
+VAR TopStaff =
+    TOPN(
+        1,
+        FILTER(StaffPerformance, NOT ISBLANK([@Revenue])),
+        [@Revenue], DESC,
+        'dw dim_staff'[full_name], ASC
+    )
+RETURN
+    MAXX(TopStaff, [@Revenue])
+
+Top Staff Name =
+VAR StaffPerformance =
+    ADDCOLUMNS(
+        ALLSELECTED('dw dim_staff'[staff_key], 'dw dim_staff'[full_name]),
+        "@Revenue", [Net Revenue]
+    )
+VAR TopStaff =
+    TOPN(
+        1,
+        FILTER(StaffPerformance, NOT ISBLANK([@Revenue])),
+        [@Revenue], DESC,
+        'dw dim_staff'[full_name], ASC
+    )
+RETURN
+    MAXX(TopStaff, 'dw dim_staff'[full_name])
+
+Top Staff Label =
+VAR StaffName = [Top Staff Name]
+VAR StaffRevenue = [Top Staff Revenue]
+RETURN
+    IF(
+        ISBLANK(StaffName),
+        BLANK(),
+        "Top staff: " & StaffName & " | " & FORMAT(StaffRevenue, "$0.00,,M")
+    )
+
+Staff vs Average Revenue % =
+VAR SelectedStaffRevenue = [Net Revenue]
+VAR AverageStaffRevenue =
+    AVERAGEX(ALLSELECTED('dw dim_staff'[staff_key]), [Net Revenue])
+RETURN
+    DIVIDE(SelectedStaffRevenue - AverageStaffRevenue, AverageStaffRevenue)
+
+Staff Performance Color =
+VAR VarianceValue = [Staff vs Average Revenue %]
+RETURN
+    SWITCH(
+        TRUE(),
+        ISBLANK(VarianceValue), "#94A3B8",
+        VarianceValue >= 0, "#22C55E",
+        "#EF4444"
+    )
